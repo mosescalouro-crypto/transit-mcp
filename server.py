@@ -27,6 +27,9 @@ from x402.server import x402ResourceServer
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'transit.db')
 PORT = int(os.environ.get('TRANSIT_MCP_PORT', 8400))
+SSL_CERTFILE = os.environ.get('TRANSIT_MCP_SSL_CERTFILE', '').strip()
+SSL_KEYFILE = os.environ.get('TRANSIT_MCP_SSL_KEYFILE', '').strip()
+ALLOW_HTTP = os.environ.get('TRANSIT_MCP_ALLOW_HTTP', '').strip().lower() in ('1', 'true', 'yes')
 
 # x402 config
 PAY_TO_ADDRESS = os.environ.get('X402_PAY_TO', '0x0000000000000000000000000000000000000000')
@@ -80,11 +83,23 @@ def check_free_rate_limit(request: Request):
 
 # --- App setup ---
 
+def tls_enabled():
+    return bool(SSL_CERTFILE and SSL_KEYFILE)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print(f"Transit MCP Server v0.2.0 starting on port {PORT}")
     print(f"x402 payments: {NETWORK}, price: {PRICE_TRANSIT}, pay_to: {PAY_TO_ADDRESS}")
     print(f"Facilitator: {FACILITATOR_URL}")
+    if tls_enabled():
+        print(f"TLS: cert={SSL_CERTFILE}")
+    elif ALLOW_HTTP:
+        print("WARNING: TLS is off (TRANSIT_MCP_ALLOW_HTTP). x402 PAYMENT-SIGNATURE "
+              "headers and paid AIS/transit bodies will be sent in the clear.")
+    else:
+        print("WARNING: no TRANSIT_MCP_SSL_CERTFILE/KEYFILE. Terminate TLS at a reverse "
+              "proxy or set the cert env vars. Cleartext HTTP exposes x402 payments.")
     yield
     print("Transit MCP Server shutting down")
 
@@ -858,10 +873,10 @@ client = x402Client()
 register_exact_evm_client(client, EthAccountSigner(account))
 
 async with x402HttpxClient(client) as http:
-    # Transit: $0.001
-    r = await http.get("http://transit.motioninfo.com:8400/api/vehicles?lat=42.35&amp;lon=-71.08")
+    # Transit: $0.001 — always HTTPS; HTTP exposes PAYMENT-SIGNATURE and paid data
+    r = await http.get("https://transit.motioninfo.com:8400/api/vehicles?lat=42.35&amp;lon=-71.08")
     # Maritime: $0.01
-    r = await http.get("http://transit.motioninfo.com:8400/api/ais/vessels?lat=40.68&amp;lon=-74.04")</pre>
+    r = await http.get("https://transit.motioninfo.com:8400/api/ais/vessels?lat=40.68&amp;lon=-74.04")</pre>
 
     <p style="color: #666; margin-top: 3em;">&copy; 2026 MotionInfo. Physical infrastructure, real-time data, crypto-native payments.</p>
 </body>
@@ -870,4 +885,8 @@ async with x402HttpxClient(client) as http:
 
 if __name__ == '__main__':
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=PORT)
+    run_kwargs = {'host': '0.0.0.0', 'port': PORT}
+    if tls_enabled():
+        run_kwargs['ssl_certfile'] = SSL_CERTFILE
+        run_kwargs['ssl_keyfile'] = SSL_KEYFILE
+    uvicorn.run(app, **run_kwargs)
