@@ -2,7 +2,7 @@
 
 Real-time transit telemetry for AI agents. Ingests GTFS-Realtime feeds from 25+ transit agencies and serves normalized vehicle positions, predictions, and alerts via a REST API with [x402](https://github.com/x402-foundation/x402) crypto payments (USDC on Base).
 
-**Live:** [transit.motioninfo.com:8400](http://transit.motioninfo.com:8400)
+**Live:** `transit.motioninfo.com:8400` — serve this API over **HTTPS only**. x402 `PAYMENT-SIGNATURE` headers and paid AIS/transit bodies must not travel on cleartext HTTP.
 
 ## What it does
 
@@ -30,6 +30,8 @@ Real-time transit telemetry for AI agents. Ingests GTFS-Realtime feeds from 25+ 
 
 Paid endpoints use the [x402 protocol](https://github.com/x402-foundation/x402). When an agent hits a paid endpoint without payment, it receives HTTP 402 with a `PAYMENT-REQUIRED` header containing a USDC invoice on Base. The agent signs a payment authorization, re-sends the request with a `PAYMENT-SIGNATURE` header, and receives the data.
 
+Call the API over HTTPS. A cleartext `PAYMENT-SIGNATURE` can be stolen or swapped by an on-path attacker, and a forged 402 can redirect USDC to an attacker address.
+
 - **Price:** $0.001 USDC per query
 - **Network:** Base mainnet (eip155:8453)
 - **Free tier:** 10 requests/minute without payment
@@ -52,6 +54,9 @@ python server.py          # Start API server
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `TRANSIT_MCP_PORT` | 8400 | API server port |
+| `TRANSIT_MCP_SSL_CERTFILE` | (empty) | PEM cert for in-process TLS. Prefer this or a TLS reverse proxy; do not expose port 8400 as public HTTP. |
+| `TRANSIT_MCP_SSL_KEYFILE` | (empty) | PEM private key paired with `TRANSIT_MCP_SSL_CERTFILE` |
+| `TRANSIT_MCP_ALLOW_HTTP` | unset | Set to `1` only for local development. Production must terminate TLS. |
 | `X402_PAY_TO` | (required) | EVM address to receive USDC payments |
 | `X402_PRICE` | $0.001 | Price per query |
 | `X402_NETWORK` | eip155:8453 | Base mainnet |
